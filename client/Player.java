@@ -3,7 +3,7 @@ import java.util.ArrayList;
 public class Player {
     private static final int RED = 5;
     private static final int BLACK = 3;
-
+    private int previousBestMove = -1;
     private final int myPiece;
     private int timeLimit;
     private long searchDeadline;
@@ -14,12 +14,15 @@ public class Player {
     // chaque colonne contient un coup possible
     // on reutilise le  tableau pour eviter de recreer des listes
     private final int[][] moves = new int[22][MAX_MOVES];
+
+    // Tableaux reutilises pour les cases destructibles de chaque niveau.
+    private final int[][] destroyBuffers = new int[22][24];
     // @TODO: change these values to something more accurate
     private final int LOSE_VALUE = -100000;
     private final int WIN_VALUE = 100000;
     private final int MOBILITY_WEIGHT = 100;
-    private final int TERRITORY_WEIGHT = 100;
-    private final int TERRITORY_FUTURE_WEIGHT = 5;
+    private final int TERRITORY_WEIGHT = 150;
+    private final int TERRITORY_FUTURE_WEIGHT = 10;
     private final int DISTANCE_WEIGHT = 2;
     private final int POSITION_WEIGHT = 20;
 
@@ -47,14 +50,14 @@ public class Player {
     public ArrayList<String> getNextMovesAB(long timeLimitMs) {
         numExploredNodes = 0;
         stopSearch = false;
+        previousBestMove = -1;
 
         searchDeadline = System.currentTimeMillis() + timeLimitMs;
 
         ArrayList<String> bestMoves = new ArrayList<>();
 
         // génere les coups possible à la racine
-        int count = currentGame.generateMoves(myPiece, moves[0]);
-
+        int count = currentGame.generateMoves(myPiece, moves[0], destroyBuffers[0]);
         if (count == 0) return bestMoves;
 
         // premier coup légal si manque de temps
@@ -83,10 +86,17 @@ public class Player {
      */
     private ArrayList<String> searchRoot(int depth) {
         ArrayList<String> bestMoves = new ArrayList<>();
-
+        int bestMoveEncoded = -1;
         int opposite = myPiece == RED ? BLACK : RED;
-        int count = currentGame.generateMoves(myPiece, moves[0]);
-
+        int count = currentGame.generateMoves(myPiece, moves[0], destroyBuffers[0]);
+        for (int i = 0; i < count; i++) {
+            if (moves[0][i] == previousBestMove) {
+                int temp = moves[0][0];
+                moves[0][0] = moves[0][i];
+                moves[0][i] = temp;
+                break;
+            }
+        }
         double bestScore = Integer.MIN_VALUE;
         double alpha = Integer.MIN_VALUE;
         double beta = Integer.MAX_VALUE;
@@ -109,6 +119,7 @@ public class Player {
 
             if (value > bestScore) {
                 bestScore = value;
+                bestMoveEncoded = move;
                 bestMoves.clear();
                 bestMoves.add(currentGame.encodedToString(move));
             } else if (value == bestScore) {
@@ -117,6 +128,8 @@ public class Player {
 
             alpha = Math.max(alpha, bestScore);
         }
+
+        if (!stopSearch) previousBestMove = bestMoveEncoded;
 
         return bestMoves;
     }
@@ -141,7 +154,7 @@ public class Player {
         double value = maximizing ? Integer.MIN_VALUE : Integer.MAX_VALUE;
 
         // chaque level possède son propre tableau de coups.
-        int count = currentGame.generateMoves(player, moves[level]);
+        int count = currentGame.generateMoves(player, moves[level], destroyBuffers[level]);
         if (count == 0) return defaultGameValue;
 
         for (int i = 0; i < count; i++) {

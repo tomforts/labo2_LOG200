@@ -21,7 +21,6 @@ public class Partie {
     };
 
     private final int[] territoryQueue;
-    private final int[] territoryDepth;
     private final int[] territoryVisited;
 
     // Board data
@@ -48,7 +47,6 @@ public class Partie {
         board = new int[rows * cols];
 
         territoryQueue = new int[rows * cols];
-        territoryDepth = new int[rows * cols];
         territoryVisited = new int[rows * cols];
     }
 
@@ -351,11 +349,10 @@ public class Partie {
     // --- Move Generation --- //
 
     // Génère les coups complets dans output sans faire les string qu'on avait avant
-    public int generateMoves(int player, int[] output) {
+    public int generateMoves(int player, int[] output, int[] targets) {
         int from = getPosition(player);
         int px = getX(from);
         int py = getY(from);
-        int[] targets = new int[24];
         int count = 0;
 
         for (int d = 0; d < 8; d++) {
@@ -494,7 +491,6 @@ public class Partie {
         int start = getPosition(player);
         int opponent = getPosition(opposite);
 
-        // Generate a new visitation stamp.
         if (++territoryStamp == Integer.MAX_VALUE) {
             Arrays.fill(territoryVisited, 0);
             territoryStamp = 1;
@@ -503,67 +499,43 @@ public class Partie {
         int head = 0;
         int tail = 0;
 
-        territoryQueue[tail] = start;
-        territoryDepth[tail] = 0;
-        tail++;
-
+        territoryQueue[tail++] = start;
         territoryVisited[start] = territoryStamp;
 
         int immediate = 0;
         int future = 0;
 
-        while (head < tail) {
+        for (int depth = 0; depth < 2; depth++) {
+            int levelEnd = tail;
 
-            int current = territoryQueue[head];
-            int depth = territoryDepth[head];
-            head++;
+            while (head < levelEnd) {
+                int current = territoryQueue[head++];
+                int x = current % cols;
+                int y = current / cols;
 
-            if (depth == 2) {
-                continue;
-            }
+                for (int d = 0; d < 8; d++) {
+                    for (int distance = 1; distance <= 3; distance++) {
+                        int nx = x + DX[d] * distance;
+                        int ny = y + DY[d] * distance;
 
-            //on prend colonne au lieu d'hardcoder le nombre
-            int x = current % cols;
-            int y = current / cols;
+                        if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) break;
 
-            for (int d = 0; d < 8; d++) {
+                        int next = ny * cols + nx;
 
-                for (int distance = 1; distance <= 3; distance++) {
+                        if (next == opponent || (next != start && board[next] != EMPTY)) break;
 
-                    int nx = x + DX[d] * distance;
-                    int ny = y + DY[d] * distance;
+                        if (territoryVisited[next] == territoryStamp) continue;
 
-                    // Outside the board.
-                    if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) break;
+                        territoryVisited[next] = territoryStamp;
+                        territoryQueue[tail++] = next;
 
-                    int next = ny * cols + nx;
-
-                    // Opponent or obstacle.
-                    if (next == opponent ||
-                        (next != start && board[next] != EMPTY)) {
-                        break;
-                    }
-
-                    if (territoryVisited[next] == territoryStamp) {
-                        continue;
-                    }
-
-                    territoryVisited[next] = territoryStamp;
-
-                    territoryQueue[tail] = next;
-                    territoryDepth[tail] = depth + 1;
-                    tail++;
-
-                    if (depth == 0) {
-                        immediate++;
-                    } else {
-                        future++;
+                        if (depth == 0) immediate++;
+                        else future++;
                     }
                 }
             }
         }
 
-        // Pack both values into one long to avoid creating an array.
         return ((long) immediate << 32) | (future & 0xFFFFFFFFL);
     }
 
